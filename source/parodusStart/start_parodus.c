@@ -594,6 +594,7 @@ int main(int argc, char *argv[])
 	LogInfo("Framing command for parodus\n");
 	//Enabling parodus by forcing to ipv4
         memset(command, '\0', sizeof(command));
+        char max_queue_size[24] = {'\0'};/*fix for CID : 277584, 306237 - BRANCH PAST INITIALIZATION */
 #if defined (ENABLE_SESHAT) && defined (FEATURE_DNS_QUERY)
         rc = sprintf_s(command, sizeof(command),
 	"/usr/bin/parodus --hw-model=\"%s\" --hw-serial-number=%s --hw-manufacturer=\"%s\" --hw-last-reboot-reason=\"%s\" --fw-name=%s --boot-time=%u --hw-mac=%s --webpa-ping-time=180 --webpa-interface-used=%s --webpa-url=%s --webpa-backoff-max=8 --parodus-local-url=%s --partner-id=%s --ssl-cert-path=%s --connection-health-file=%s --seshat-url=%s --client-cert-path=%s --token-server-url=%s --acquire-jwt=%d --dns-txt-url=%s --jwt-public-key-file=%s --jwt-algo=RS256 --record-jwt-payload=%s --crud-config-file=%s --boot-time-retry-wait=%d &",
@@ -634,12 +635,11 @@ int main(int argc, char *argv[])
  
 #ifdef ENABLE_WEBCFGBIN
        #define MAX_QUEUE_SIZE 10
-       char max_queue_size[24] = {'\0'};
        memset(max_queue_size, '\0', sizeof(max_queue_size));
        snprintf(max_queue_size,sizeof(max_queue_size),"--max-queue-size=%d &", MAX_QUEUE_SIZE);
        //To remove the '&' from command
        command[strlen(command)-1] = '\0';
-       strcat(command,max_queue_size);
+       strncat(command,max_queue_size,sizeof(command)-1);//FIX FOR CID : 56316 - CALLING RISKY FUNCTION
 #endif
 
 	LogInfo("parodus command formed is: %s\n", command);
@@ -924,7 +924,8 @@ void getValueFromCfgJson( char *key, char **value, cJSON **out)
              if (n <= 0) {
                 LogInfo("webpa_cfg.json is empty\n");
                 fclose( fileRead );
-                return;
+                free(data);// FIX FOR CID : 56996 - RESOURCE LEAK
+	       	return;
             }
              
   
