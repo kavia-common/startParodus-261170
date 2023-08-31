@@ -81,6 +81,10 @@
 #define RECORD_JWT_PAYLOAD_FILE      "/tmp/xmidt-jwt-payload.json"
 #define MAX_PARTNERID_LEN              64
 
+#if defined(_COSA_QCA_ARM_)
+#define CONFIG_VENDOR_NAME  "QTI"
+#endif
+
 #ifdef CONFIG_CISCO
 #define CONFIG_VENDOR_NAME  "Cisco"
 #endif
