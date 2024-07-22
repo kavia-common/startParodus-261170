@@ -36,6 +36,7 @@
 #include <ccsp/cm_hal.h>
 #include <sysevent/sysevent.h>
 #include <sys/wait.h>
+#include <sys/stat.h>
 #include <syscfg/syscfg.h>
 #include <limits.h>
 #if !(_COSA_BCM_MIPS_ || _COSA_DRG_TPG_ || CONFIG_CISCO)
@@ -75,11 +76,17 @@
 #define MAX_PROCESS_LEN				  16
 #define MAX_BUILD_LEN                 16
 #define CRUD_CONFIG_FILE             "/nvram/parodus_cfg.json"
-#define CURL_FILE_RESPONSE 	     "/tmp/adzvfchig-res.mch"
 #define PARCONNHEALTH_FILE	     "/tmp/parconnhealth.txt"
-#define GETCONF_FILE 		     "/usr/bin/GetConfigFile"
 #define RECORD_JWT_PAYLOAD_FILE      "/tmp/xmidt-jwt-payload.json"
 #define MAX_PARTNERID_LEN              64
+
+#define SE_DEVICE_CERT                 "/nvram/certs/devicecert_2.pk12"
+#define DEVICE_CERT                    "/nvram/certs/devicecert_1.pk12"
+#define STATIC_CERT                    "/etc/ssl/certs/staticXpkiCrt.pk12"
+#define SE_DEVICE_CERT_REF             "/tmp/.cfgDynamicSExpki"
+#define DEVICE_CERT_REF                "/tmp/.cfgDynamicxpki"
+#define STATIC_CERT_REF                "/tmp/.cfgStaticxpki"
+#define RDKSSAINIT                     "/lib/rdk/rdkssacertcheck.sh"
 
 #if defined(_COSA_QCA_ARM_)
 #define CONFIG_VENDOR_NAME  "QTI"
@@ -121,7 +128,11 @@ static char *pathPrefix  = "eRT.com.cisco.spvtg.ccsp.webpa.";
 static char *WEBPA_SERVER_URL = "";
 static char *TOKEN_SERVER_URL = "";
 static char *DNS_TEXT_URL = "";
-static int executeConfigFile();
+
+static void getSECertSupport(char *seCert_support);
+static void executeRdkCertScript();
+static int getDeviceConfigFile();
+
 FILE* g_fArmConsoleLog = NULL;
 /*----------------------------------------------------------------------------*/
 /*                             External Functions                             */
@@ -235,6 +246,9 @@ int main(int argc, char *argv[])
 	char final_lastRebootReason[128] = {'\0'};
     	char rebootCounter[8] = {'\0'};
 	char client_cert_path[128]={'\0'};
+	char ssl_engine[32]="NA";
+	char ssl_cert_type[8]="NA";
+	char ssl_reference_name[128]="NA";
 	int decodeStatus = -1;
 
 #if defined (START_PARODUS) && defined (UPDATE_CONFIG_FILE)
@@ -562,22 +576,111 @@ int main(int argc, char *argv[])
 	}
 	LogInfo("acquire-jwt is %d\n",jwtFlag);
 
-	decodeStatus = executeConfigFile();
-	if(decodeStatus == 0)
+	decodeStatus = getDeviceConfigFile();
+
+	if(decodeStatus == 1)
 	{
-                rc = strcpy_s(client_cert_path, sizeof(client_cert_path), CURL_FILE_RESPONSE);
-                if(rc != EOK)
-                {
-                    ERR_CHK(rc);
-                    LogError("Failed to get client_cert_path\n");
-                }
-                else
-                    LogInfo("client_cert_path is %s\n", client_cert_path);
+		rc = strcpy_s(client_cert_path, sizeof(client_cert_path), SE_DEVICE_CERT);
+		if(rc != EOK)
+		{
+			ERR_CHK(rc);
+			LogError("Failed to get SE client_cert_path\n");
+		}
+		else
+		{
+			LogInfo("client_cert_path is %s\n", client_cert_path);
+		}
+
+		rc = strcpy_s(ssl_reference_name, sizeof(ssl_reference_name), SE_DEVICE_CERT_REF);
+		if(rc != EOK)
+		{
+			ERR_CHK(rc);
+			LogError("Failed to get SE cert ssl_reference_name\n");
+		}
+		else
+		{
+			LogInfo("ssl_reference_name is %s\n", ssl_reference_name);
+		}
+	}
+	else if(decodeStatus == 2)
+	{
+		rc = strcpy_s(client_cert_path, sizeof(client_cert_path), DEVICE_CERT);
+		if(rc != EOK)
+		{
+			ERR_CHK(rc);
+			LogError("Failed to get Dynamic client_cert_path\n");
+		}
+		else
+		{
+			LogInfo("client_cert_path is %s\n", client_cert_path);
+		}
+
+		rc = strcpy_s(ssl_reference_name, sizeof(ssl_reference_name), DEVICE_CERT_REF);
+		if(rc != EOK)
+		{
+			ERR_CHK(rc);
+			LogError("Failed to get Dynamic cert ssl_reference_name\n");
+		}
+		else
+		{
+			LogInfo("ssl_reference_name is %s\n", ssl_reference_name);
+		}
+	}
+	else if(decodeStatus == 3)
+	{
+		rc = strcpy_s(client_cert_path, sizeof(client_cert_path), STATIC_CERT);
+		if(rc != EOK)
+		{
+			ERR_CHK(rc);
+			LogError("Failed to get Static client_cert_path\n");
+		}
+		else
+		{
+			LogInfo("client_cert_path is %s\n", client_cert_path);
+		}
+
+		rc = strcpy_s(ssl_reference_name, sizeof(ssl_reference_name), STATIC_CERT_REF);
+		if(rc != EOK)
+		{
+			ERR_CHK(rc);
+			LogError("Failed to get Static cert ssl_reference_name\n");
+		}
+		else
+		{
+			LogInfo("ssl_reference_name is %s\n", ssl_reference_name);
+		}
 	}
 	else
 	{
 		LogError("Failed to get client_cert_path\n");
 	}
+
+
+	if((client_cert_path[0] != '\0') && (strcmp(client_cert_path, SE_DEVICE_CERT) == 0))
+	{
+		rc = strcpy_s(ssl_engine, sizeof(ssl_engine), "e4sss");
+		if(rc != EOK)
+		{
+			ERR_CHK(rc);
+			LogError("Failed to set ssl_engine\n");
+		}
+		else
+		{
+			LogInfo("ssl_engine is %s\n", ssl_engine);
+		}
+	}
+
+	rc = strcpy_s(ssl_cert_type, sizeof(ssl_cert_type), "P12");
+	if(rc != EOK)
+	{
+		ERR_CHK(rc);
+		LogError("Failed to get ssl_cert_type\n");
+	}
+	else
+	{
+		LogInfo("ssl_cert_type is %s\n", ssl_cert_type);
+	}
+
 #if defined(WAN_FAILOVER_SUPPORTED) || defined(FEATURE_RDKB_CONFIGURABLE_WAN_INTERFACE)
 	char interfaceValue[64] = { '\0' };
 	if (sysevent_get(fd, token, "current_wan_ifname", interfaceValue, sizeof(interfaceValue)) == 0)
@@ -601,8 +704,8 @@ int main(int argc, char *argv[])
         char max_queue_size[24] = {'\0'};/*fix for CID : 277584, 306237 - BRANCH PAST INITIALIZATION */
 #if defined (ENABLE_SESHAT) && defined (FEATURE_DNS_QUERY)
         rc = sprintf_s(command, sizeof(command),
-	"/usr/bin/parodus --hw-model=\"%s\" --hw-serial-number=%s --hw-manufacturer=\"%s\" --hw-last-reboot-reason=\"%s\" --fw-name=%s --boot-time=%u --hw-mac=%s --webpa-ping-time=180 --webpa-interface-used=%s --webpa-url=%s --webpa-backoff-max=8 --parodus-local-url=%s --partner-id=%s --ssl-cert-path=%s --connection-health-file=%s --seshat-url=%s --client-cert-path=%s --token-server-url=%s --acquire-jwt=%d --dns-txt-url=%s --jwt-public-key-file=%s --jwt-algo=RS256 --record-jwt-payload=%s --crud-config-file=%s --boot-time-retry-wait=%d &",
-        modelName, serialNumber, manufacturer, final_lastRebootReason, firmwareVersion, bootTime, deviceMac, webpaInterface, webpaUrl, ((NULL != parodus_url) ? parodus_url : PARODUS_UPSTREAM), partner_id, SSL_CERT_BUNDLE, PARCONNHEALTH_FILE, seshat_url, client_cert_path, TOKEN_SERVER_URL, jwtFlag, DNS_TEXT_URL, JWT_KEY, RECORD_JWT_PAYLOAD_FILE, CRUD_CONFIG_FILE, wait_time);
+	"/usr/bin/parodus --hw-model=\"%s\" --hw-serial-number=%s --hw-manufacturer=\"%s\" --hw-last-reboot-reason=\"%s\" --fw-name=%s --boot-time=%u --hw-mac=%s --webpa-ping-time=180 --webpa-interface-used=%s --webpa-url=%s --webpa-backoff-max=8 --parodus-local-url=%s --partner-id=%s --ssl-cert-path=%s --connection-health-file=%s --seshat-url=%s --client-cert-path=%s --ssl-engine=%s --ssl-cert-type=%s --ssl-reference-name=%s --token-server-url=%s --acquire-jwt=%d --dns-txt-url=%s --jwt-public-key-file=%s --jwt-algo=RS256 --record-jwt-payload=%s --crud-config-file=%s --boot-time-retry-wait=%d &",
+        modelName, serialNumber, manufacturer, final_lastRebootReason, firmwareVersion, bootTime, deviceMac, webpaInterface, webpaUrl, ((NULL != parodus_url) ? parodus_url : PARODUS_UPSTREAM), partner_id, SSL_CERT_BUNDLE, PARCONNHEALTH_FILE, seshat_url, client_cert_path, ssl_engine, ssl_cert_type, ssl_reference_name, TOKEN_SERVER_URL, jwtFlag, DNS_TEXT_URL, JWT_KEY, RECORD_JWT_PAYLOAD_FILE, CRUD_CONFIG_FILE, wait_time);
        if(rc < EOK)
        {
           ERR_CHK(rc);
@@ -610,8 +713,8 @@ int main(int argc, char *argv[])
        }
 #elif defined ENABLE_SESHAT
        rc = sprintf_s(command, sizeof(command),
-	"/usr/bin/parodus --hw-model=\"%s\" --hw-serial-number=%s --hw-manufacturer=\"%s\" --hw-last-reboot-reason=\"%s\" --fw-name=%s --boot-time=%u --hw-mac=%s --webpa-ping-time=180 --webpa-interface-used=%s --webpa-url=%s --webpa-backoff-max=8 --parodus-local-url=%s --partner-id=%s --ssl-cert-path=%s --connection-health-file=%s --seshat-url=%s --client-cert-path=%s --token-server-url=%s --crud-config-file=%s --boot-time-retry-wait=%d &", 
-        modelName, serialNumber, manufacturer, final_lastRebootReason, firmwareVersion, bootTime, deviceMac, webpaInterface, webpaUrl, ((NULL != parodus_url) ? parodus_url : PARODUS_UPSTREAM), partner_id, SSL_CERT_BUNDLE, PARCONNHEALTH_FILE, seshat_url, client_cert_path, TOKEN_SERVER_URL, CRUD_CONFIG_FILE, wait_time);
+	"/usr/bin/parodus --hw-model=\"%s\" --hw-serial-number=%s --hw-manufacturer=\"%s\" --hw-last-reboot-reason=\"%s\" --fw-name=%s --boot-time=%u --hw-mac=%s --webpa-ping-time=180 --webpa-interface-used=%s --webpa-url=%s --webpa-backoff-max=8 --parodus-local-url=%s --partner-id=%s --ssl-cert-path=%s --connection-health-file=%s --seshat-url=%s --client-cert-path=%s --ssl-engine=%s --ssl-cert-type=%s --ssl-reference-name=%s --token-server-url=%s --crud-config-file=%s --boot-time-retry-wait=%d &", 
+        modelName, serialNumber, manufacturer, final_lastRebootReason, firmwareVersion, bootTime, deviceMac, webpaInterface, webpaUrl, ((NULL != parodus_url) ? parodus_url : PARODUS_UPSTREAM), partner_id, SSL_CERT_BUNDLE, PARCONNHEALTH_FILE, seshat_url, client_cert_path, ssl_engine, ssl_cert_type, ssl_reference_name, TOKEN_SERVER_URL, CRUD_CONFIG_FILE, wait_time);
      if(rc < EOK)
      {
         ERR_CHK(rc);
@@ -619,8 +722,8 @@ int main(int argc, char *argv[])
      }
 #elif defined FEATURE_DNS_QUERY
      rc = sprintf_s(command, sizeof(command),
-	"/usr/bin/parodus --hw-model=\"%s\" --hw-serial-number=%s --hw-manufacturer=\"%s\" --hw-last-reboot-reason=\"%s\" --fw-name=%s --boot-time=%u --hw-mac=%s --webpa-ping-time=180 --webpa-interface-used=%s --webpa-url=%s --webpa-backoff-max=8 --parodus-local-url=%s --partner-id=%s --ssl-cert-path=%s --connection-health-file=%s --client-cert-path=%s --token-server-url=%s --acquire-jwt=%d --dns-txt-url=%s --jwt-public-key-file=%s --jwt-algo=RS256 --record-jwt-payload=%s --crud-config-file=%s --boot-time-retry-wait=%d &",
-        modelName, serialNumber, manufacturer, final_lastRebootReason, firmwareVersion, bootTime, deviceMac, webpaInterface, webpaUrl, ((NULL != parodus_url) ? parodus_url : PARODUS_UPSTREAM), partner_id, SSL_CERT_BUNDLE, PARCONNHEALTH_FILE, client_cert_path, TOKEN_SERVER_URL, jwtFlag, DNS_TEXT_URL, JWT_KEY, RECORD_JWT_PAYLOAD_FILE, CRUD_CONFIG_FILE, wait_time);
+	"/usr/bin/parodus --hw-model=\"%s\" --hw-serial-number=%s --hw-manufacturer=\"%s\" --hw-last-reboot-reason=\"%s\" --fw-name=%s --boot-time=%u --hw-mac=%s --webpa-ping-time=180 --webpa-interface-used=%s --webpa-url=%s --webpa-backoff-max=8 --parodus-local-url=%s --partner-id=%s --ssl-cert-path=%s --connection-health-file=%s --client-cert-path=%s --ssl-engine=%s --ssl-cert-type=%s --ssl-reference-name=%s --token-server-url=%s --acquire-jwt=%d --dns-txt-url=%s --jwt-public-key-file=%s --jwt-algo=RS256 --record-jwt-payload=%s --crud-config-file=%s --boot-time-retry-wait=%d &",
+        modelName, serialNumber, manufacturer, final_lastRebootReason, firmwareVersion, bootTime, deviceMac, webpaInterface, webpaUrl, ((NULL != parodus_url) ? parodus_url : PARODUS_UPSTREAM), partner_id, SSL_CERT_BUNDLE, PARCONNHEALTH_FILE, client_cert_path, ssl_engine, ssl_cert_type, ssl_reference_name, TOKEN_SERVER_URL, jwtFlag, DNS_TEXT_URL, JWT_KEY, RECORD_JWT_PAYLOAD_FILE, CRUD_CONFIG_FILE, wait_time);
     if(rc < EOK)
     {
         ERR_CHK(rc);
@@ -628,15 +731,15 @@ int main(int argc, char *argv[])
     }
 #else
     rc = sprintf_s(command, sizeof(command),
-	"/usr/bin/parodus --hw-model=\"%s\" --hw-serial-number=%s --hw-manufacturer=\"%s\" --hw-last-reboot-reason=\"%s\" --fw-name=%s --boot-time=%u --hw-mac=%s --webpa-ping-time=180 --webpa-interface-used=%s --webpa-url=%s --webpa-backoff-max=8 --parodus-local-url=%s --partner-id=%s --ssl-cert-path=%s --connection-health-file=%s --client-cert-path=%s --token-server-url=%s --crud-config-file=%s --boot-time-retry-wait=%d &", 
-        modelName, serialNumber, manufacturer, final_lastRebootReason, firmwareVersion, bootTime, deviceMac, webpaInterface, webpaUrl, ((NULL != parodus_url) ? parodus_url : PARODUS_UPSTREAM), partner_id, SSL_CERT_BUNDLE, PARCONNHEALTH_FILE, client_cert_path, TOKEN_SERVER_URL, CRUD_CONFIG_FILE, wait_time);
+	"/usr/bin/parodus --hw-model=\"%s\" --hw-serial-number=%s --hw-manufacturer=\"%s\" --hw-last-reboot-reason=\"%s\" --fw-name=%s --boot-time=%u --hw-mac=%s --webpa-ping-time=180 --webpa-interface-used=%s --webpa-url=%s --webpa-backoff-max=8 --parodus-local-url=%s --partner-id=%s --ssl-cert-path=%s --connection-health-file=%s --client-cert-path=%s --ssl-engine=%s --ssl-cert-type=%s --ssl-reference-name=%s --token-server-url=%s --crud-config-file=%s --boot-time-retry-wait=%d &", 
+        modelName, serialNumber, manufacturer, final_lastRebootReason, firmwareVersion, bootTime, deviceMac, webpaInterface, webpaUrl, ((NULL != parodus_url) ? parodus_url : PARODUS_UPSTREAM), partner_id, SSL_CERT_BUNDLE, PARCONNHEALTH_FILE, client_cert_path, ssl_engine, ssl_cert_type, ssl_reference_name, TOKEN_SERVER_URL, CRUD_CONFIG_FILE, wait_time);
     if(rc < EOK)
     {
        ERR_CHK(rc);
        goto RETURN_ERROR;
     }
-#endif   
- 
+#endif
+
 #ifdef ENABLE_WEBCFGBIN
        #define MAX_QUEUE_SIZE 10
        memset(max_queue_size, '\0', sizeof(max_queue_size));
@@ -1568,73 +1671,147 @@ static void waitForPSMHealth(char *compName)
 	LogInfo("%s component health is green, continue\n",parameter_name);
 }
 
-static int executeConfigFile()
+static void getSECertSupport(char *seCert_support)
+{
+
+	FILE *fp = fopen(DEVICE_PROPS_FILE, "r");
+	errno_t rc = -1;
+
+	if (NULL != fp)
+	{
+		char str[255] = {'\0'};
+		while(fscanf(fp,"%s", str) != EOF)
+		{
+			char *value = NULL;
+			if((value = strstr(str, "UseSEBasedCert=")))
+			{
+				value = value + strlen("UseSEBasedCert=");
+				rc = strcpy_s(seCert_support, MAX_BUF_SIZE, value);
+				if(rc != EOK)
+				{
+					ERR_CHK(rc);
+					fclose(fp);
+					return;
+				}
+			}
+		}
+		fclose(fp);
+	}
+	else
+	{
+		LogError("Failed to open device.properties file:%s\n", DEVICE_PROPS_FILE);
+	}
+
+	if (0 == seCert_support[0])
+	{
+		LogError("UseSEBasedCert is not present in device.properties \n");
+	}
+	else
+	{
+		LogInfo("UseSEBasedCert value is %s\n", seCert_support);
+	}
+ }
+
+static int getDeviceConfigFile()
 {
 	int rv = -1;
-	FILE* out = NULL, *file = NULL;
-	pid_t pid;
-	int status;
-	
-	file = fopen(GETCONF_FILE, "r");
-	if(file)
+	struct stat devFatrib;
+
+	char useSECertValue[MAX_BUF_SIZE] = {'\0'};
+	getSECertSupport(useSECertValue);
+
+	if((NULL != useSECertValue) && (strncmp(useSECertValue, "true", 4) == 0))
 	{
-		LogInfo("Proceeding with GetConfigFile\n");
-		fclose(file);
-	}
-	else
-	{
-		LogError("Error: GetConfigFile Not Found\n");
-		return rv;
-	}
-
-	if ((pid = fork()) == -1)
-	{
-		LogError("fork failed\n");
-		return rv;
-	}
-
-	if(pid == 0)
-	{
-
-		pid = getpid();
-		LogInfo("child process execution with pid:%d\n", pid);
-
-		execl(GETCONF_FILE, "GetConfigFile", CURL_FILE_RESPONSE, (char *)0);
-
-		exit(0);
-	}
-	else
-	{
-		pid_t cpid = waitpid(pid, &status, 0);
-
-		LogInfo("cpid returned from waitpid %d status %d\n", cpid, status);
-
-		if (WIFEXITED(status))
+		if(stat(SE_DEVICE_CERT, &devFatrib) == 0)
 		{
-			LogInfo("child %d terminated with status: %d\n", cpid, WEXITSTATUS(status));
+			LogInfo("Using Dynamic xPKI SE Certificate\n");
+			return 1;
 		}
 		else
 		{
-			LogInfo("child process pid running %d, killing it\n", pid);
-			/*Coverity Fix CID:104370 CHECKED_RETURN */
-                        if( kill(pid, SIGKILL) < 0 )
-			   LogError("child process pid running %d, is not  killed successfully\n", pid);
-				
+			LogInfo("run rdkssacertcheck.sh script for fetch Dynamic xPKI SE Certificate\n");
+			executeRdkCertScript();
 		}
 	}
-
-	out = fopen(CURL_FILE_RESPONSE, "r");
-	if(out)
+	else if(stat(DEVICE_CERT, &devFatrib) == 0)
 	{
-		LogInfo("CEDM decode file generated successfully\n");
-		fclose(out);
-		rv = 0;
+		LogInfo("Using Dynamic xPKI Certificate\n");
+		return 2;
 	}
 	else
 	{
-		LogError("Failure in CFG response\n");
+		LogInfo("run rdkssacertcheck.sh script for fetch Dynamic xPKI Certificate\n");          
+		executeRdkCertScript();
+	}
+
+	if(((NULL != useSECertValue) && (strncmp(useSECertValue, "true", 4) == 0)) && (stat(SE_DEVICE_CERT, &devFatrib) == 0))
+	{
+		LogInfo("Dynamic xPKI SE Certificate procured\n");
+		rv = 1;
+	}
+	else if(stat(DEVICE_CERT, &devFatrib) == 0)
+	{
+		if((NULL != useSECertValue) && (strncmp(useSECertValue, "true", 4) == 0))
+                {
+			LogInfo("xPKI SE Certificate not present, Using xPKI Dynamic Certificate\n");
+                }                  
+		LogInfo("Dynamic xPKI Certificate procured\n");
+		rv = 2;
+	}
+	else if(stat(STATIC_CERT, &devFatrib) == 0)
+	{
+		LogInfo("xPKI Dynamic Certificate not present, Using xPKI Static Certificate\n");
+		rv = 3;
+	}
+	else
+	{
+		LogError("no device specific xPKI Certificate created\n");
 		return rv;
 	}
 	return rv;
+}
 
+static void executeRdkCertScript()
+{
+	int status;
+	pid_t pid;
+	struct stat devFatrib;
+	if( stat("/tmp/DevQATesting", &devFatrib) != 0 ) //Disable rdkssacertcheck.sh script file execution, if file present(Testing purpose)
+	{  
+	if( stat(RDKSSAINIT, &devFatrib) == 0 )
+	{
+		LogInfo("Proceeding with %s \n", RDKSSAINIT);
+		if ((pid = fork()) == -1)
+		{
+			LogError("fork failed\n");
+			return;
+		}
+		if(pid == 0)
+		{
+			pid = getpid();
+			LogInfo("child process execution with pid:%d\n", pid);
+			execl(RDKSSAINIT, "rdkssacertcheck.sh", "nonotify", (char *)0);
+			exit(0);
+		}
+		else
+		{
+			pid_t cpid = waitpid(pid, &status, 0);
+			LogInfo("cpid returned from waitpid %d status %d\n", cpid, status);
+			if (WIFEXITED(status))
+			{
+				LogInfo("child %d terminated with status: %d\n", cpid, WEXITSTATUS(status));
+			}
+			else
+			{
+				LogInfo("child process pid running %d, killing it\n", pid);
+				if( kill(pid, SIGKILL) < 0 )
+				LogError("child process pid running %d, is not  killed successfully\n", pid);
+			}
+		}
+	}
+        }
+	else
+	{
+		LogError("Disabled rdkssacertcheck.sh script execution, So can't procure xPKI Certificate\n");
+	}
 }
