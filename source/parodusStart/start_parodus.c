@@ -46,7 +46,7 @@
 #include "cJSON.h"
 #include "safec_lib_common.h"
 
-#if defined(_PLATFORM_RASPBERRYPI_) || defined(_PLATFORM_TURRIS_)
+#if defined(_PLATFORM_RASPBERRYPI_) || defined(_PLATFORM_TURRIS_) || defined(_PLATFORM_BANANAPI_R4_)
 #include "ccsp_vendor.h"
 #endif
 
