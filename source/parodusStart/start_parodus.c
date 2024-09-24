@@ -104,24 +104,40 @@
 #ifdef INCLUDE_BREAKPAD
 #include "breakpad_wrapper.h"
 #endif
+
+#ifndef UNIT_TEST_DOCKER_SUPPORT
+    #define STATIC                    static
+    #define FOREVER()                 1           // Infinite loop
+
+#else
+	#define STATIC
+
+    extern FILE* fopen_mock(const char* filename, const char* mode);
+    #define fopen                     fopen_mock    // Mock fopen for testing
+
+    extern int numLoops;
+    #define FOREVER()                 numLoops--    // Loop control for testing
+
+#endif
+
 /*----------------------------------------------------------------------------*/
 /*                             Function Prototypes                            */
 /*----------------------------------------------------------------------------*/
-static void get_url(char *parodus_url, char *seshat_url, char *build_type);
-static void getPartnerId(char *partner_id);
-static int addParodusCmdToFile(char *command);
+STATIC void get_url(char *parodus_url, char *seshat_url, char *build_type);
+STATIC void getPartnerId(char *partner_id);
+STATIC int addParodusCmdToFile(char *command);
 static void _START_LOG(int level, const char *msg, ...);
-static void getValueFromCfgJson( char *key, char **value, cJSON **out);
-static int  writeToJson(char *data);
-static void getValuesFromPsmDb(char *names[], char **values,int count);
-static void getWebpaValuesFromPsmDb(char *names[], char **values,int count);
-static void getValuesFromSysCfgDb(char *names[], char **values,int count);
-static int setValuesToPsmDb(char *names[], char **values,int count);
-static void waitForPSMHealth(char *compName);
-static int syncXpcParamsOnUpgrade(char *lastRebootReason, char *firmwareVersion);
-static void free_sync_db_items(int paramCount,char *psmValues[],char *sysCfgValues[]);
-static void get_parodusStart_logFile(char *parodusStart_Log);
-static void checkAndUpdateServerUrlFromDevCfg(char **serverUrl);
+STATIC void getValueFromCfgJson( char *key, char **value, cJSON **out);
+STATIC int  writeToJson(char *data);
+STATIC void getValuesFromPsmDb(char *names[], char **values,int count);
+STATIC void getWebpaValuesFromPsmDb(char *names[], char **values,int count);
+STATIC void getValuesFromSysCfgDb(char *names[], char **values,int count);
+STATIC int setValuesToPsmDb(char *names[], char **values,int count);
+STATIC void waitForPSMHealth(char *compName);
+STATIC int syncXpcParamsOnUpgrade(char *lastRebootReason, char *firmwareVersion);
+STATIC void free_sync_db_items(int paramCount,char *psmValues[],char *sysCfgValues[]);
+STATIC void get_parodusStart_logFile(char *parodusStart_Log);
+STATIC void checkAndUpdateServerUrlFromDevCfg(char **serverUrl);
 #if !defined(_COSA_BCM_MIPS_)
 int s_sysevent_connect (token_t *out_se_token);
 #endif
@@ -130,7 +146,7 @@ static char *WEBPA_SERVER_URL = "";
 static char *TOKEN_SERVER_URL = "";
 static char *DNS_TEXT_URL = "";
 
-static void getSECertSupport(char *seCert_support);
+STATIC void getSECertSupport(char *seCert_support);
 static void executeRdkCertScript();
 static int getDeviceConfigFile();
 
@@ -139,6 +155,7 @@ FILE* g_fArmConsoleLog = NULL;
 /*                             External Functions                             */
 /*----------------------------------------------------------------------------*/
 
+#ifndef UNIT_TEST_DOCKER_SUPPORT
 int main(int argc, char *argv[])
 {
 	#ifdef INCLUDE_BREAKPAD
@@ -850,12 +867,13 @@ RETURN_ERROR:
        return -1;
 	
 }
+#endif // UNIT_TEST_DOCKER_SUPPORT
 
 /*----------------------------------------------------------------------------*/
 /*                             Internal functions                             */
 /*----------------------------------------------------------------------------*/
 
-static void get_url(char *parodus_url, char *seshat_url, char *build_type)
+STATIC void get_url(char *parodus_url, char *seshat_url, char *build_type)
 {
 
 	FILE *fp = fopen(DEVICE_PROPS_FILE, "r");
@@ -938,7 +956,7 @@ static void get_url(char *parodus_url, char *seshat_url, char *build_type)
 	LogInfo("build_type is %s\n", build_type);
 }
  
-static void getPartnerId(char *partner_id)
+STATIC void getPartnerId(char *partner_id)
 {
     FILE 	*file = NULL;
 
@@ -970,7 +988,7 @@ static void getPartnerId(char *partner_id)
 	}
 }
 
-static int addParodusCmdToFile(char *command)
+STATIC int addParodusCmdToFile(char *command)
 {
 	FILE *fp;
 
@@ -993,7 +1011,7 @@ static int addParodusCmdToFile(char *command)
 	return 0;
 }
  
-static void _START_LOG(int level, const char *msg, ...)
+STATIC void _START_LOG(int level, const char *msg, ...)
 {
 	static const char *_level[] = { "Error", "Info" };
 	va_list arg_ptr;
@@ -1189,7 +1207,7 @@ void getValueFromCfgJson( char *key, char **value, cJSON **out)
 }
 
 
-static int writeToJson(char *data)
+STATIC int writeToJson(char *data)
 {
     FILE *fp;
     fp = fopen(WEBPA_CFG_FILE, "w");
@@ -1204,7 +1222,7 @@ static int writeToJson(char *data)
     return 0;
 }
 
-static void getWebpaValuesFromPsmDb(char *names[], char **values,int count)
+STATIC void getWebpaValuesFromPsmDb(char *names[], char **values,int count)
 {
     FILE* out = NULL;
     errno_t rc = -1;
@@ -1269,7 +1287,7 @@ static void getWebpaValuesFromPsmDb(char *names[], char **values,int count)
     }
 }
 
-static void getValuesFromPsmDb(char *names[], char **values,int count)
+STATIC void getValuesFromPsmDb(char *names[], char **values,int count)
 {
     int i=0;
     char* prefixNames[count];
@@ -1291,7 +1309,7 @@ static void getValuesFromPsmDb(char *names[], char **values,int count)
     } 
 }
 
-static int setValuesToPsmDb(char *names[], char **values,int count)
+STATIC int setValuesToPsmDb(char *names[], char **values,int count)
 {
     FILE* out = NULL;
     char command[MAX_BUF_SIZE]={'\0'};
@@ -1348,7 +1366,7 @@ static int setValuesToPsmDb(char *names[], char **values,int count)
     return 0;
 }
 
-static void getValuesFromSysCfgDb(char *names[], char **values,int count)
+STATIC void getValuesFromSysCfgDb(char *names[], char **values,int count)
 {
     int i = 0;
     errno_t rc = -1;
@@ -1368,7 +1386,7 @@ static void getValuesFromSysCfgDb(char *names[], char **values,int count)
     }
 }
 
-static int syncXpcParamsOnUpgrade(char *lastRebootReason, char *firmwareVersion)
+STATIC int syncXpcParamsOnUpgrade(char *lastRebootReason, char *firmwareVersion)
 {
 	int paramCount = 0, status = 0, i = 0;
 	cJSON *out = NULL;
@@ -1506,7 +1524,7 @@ static int syncXpcParamsOnUpgrade(char *lastRebootReason, char *firmwareVersion)
 	return 0;
 }
 
-static void free_sync_db_items(int paramCount, char *psmValues[], char *sysCfgValues[])
+STATIC void free_sync_db_items(int paramCount, char *psmValues[], char *sysCfgValues[])
 {
 	int i;
 	for(i = 0; i<paramCount; i++)
@@ -1527,7 +1545,7 @@ static void free_sync_db_items(int paramCount, char *psmValues[], char *sysCfgVa
 }
 
 
-static void get_parodusStart_logFile(char *parodusStart_Log)
+STATIC void get_parodusStart_logFile(char *parodusStart_Log)
 {
 
 	FILE *fp = fopen(DEVICE_PROPS_FILE, "r");
@@ -1576,7 +1594,7 @@ static void get_parodusStart_logFile(char *parodusStart_Log)
  *
  * @param[in] serverUrl server url from config json
  */
-static int checkServerUrlFormat(char *serverUrl)
+STATIC int checkServerUrlFormat(char *serverUrl)
 {
     int chCnt = 0;
     unsigned int i = 0;
@@ -1601,7 +1619,7 @@ static int checkServerUrlFormat(char *serverUrl)
  * if url from config json matches the format <http/https>://<server_dns_name>:<port> update is not required
  * if url format is not matched, new server url will be framed  by getting port and dns_name from config json
  */
-static void checkAndUpdateServerUrlFromDevCfg(char **serverUrl)
+STATIC void checkAndUpdateServerUrlFromDevCfg(char **serverUrl)
 {
     char *tempUrl = NULL;
     cJSON *out = NULL;
@@ -1649,7 +1667,7 @@ static void checkAndUpdateServerUrlFromDevCfg(char **serverUrl)
             free(tempUrl);
            
 }
-static void waitForPSMHealth(char *compName)
+STATIC void waitForPSMHealth(char *compName)
 {
 	int count = 0;
 	char comp_status_cmd[128] = {0};
@@ -1709,7 +1727,7 @@ static void waitForPSMHealth(char *compName)
 	LogInfo("%s component health is green, continue\n",parameter_name);
 }
 
-static void getSECertSupport(char *seCert_support)
+STATIC void getSECertSupport(char *seCert_support)
 {
 
 	FILE *fp = fopen(DEVICE_PROPS_FILE, "r");
