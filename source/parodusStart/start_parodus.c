@@ -39,6 +39,7 @@
 #include <sys/stat.h>
 #include <syscfg/syscfg.h>
 #include <limits.h>
+#include <math.h>
 #if !(_COSA_BCM_MIPS_ || _COSA_DRG_TPG_ || CONFIG_CISCO)
 #include <autoconf.h>
 #endif
@@ -373,6 +374,10 @@ int main(int argc, char *argv[])
                 }
 		LogInfo("deviceMac is %s\n", deviceMac);
 	}
+        else
+        {
+        	LogError("Unable to get MACAdress\n");
+        }
 #else
         char isEthEnabled[64]={'\0'};
         token_t  token;
@@ -413,24 +418,57 @@ int main(int argc, char *argv[])
             }
             LogInfo("deviceMac is %s\n", deviceMac);
         }
-        else if (cm_hal_GetDHCPInfo(&dhcpinfo) == 0)
-        {
-            LogInfo("MACAddress = %s\n", dhcpinfo.MACAddress);
-            rc = strcpy_s(deviceMac, sizeof(deviceMac), dhcpinfo.MACAddress);
-            if(rc != EOK)
-            {
-                ERR_CHK(rc);
-                LogError("Failed to Copy dhcpinfo.MACAddress to deviceMac\n");
-            }
-            LogInfo("deviceMac is %s\n", deviceMac);
-        }
+	else
+	{
+          int maxRetryTime = 31;
+          int backoffRetryTime = 0;
+          int c = 2;
+          char *DEFAULT_CM_MAC = "00:1A:2B:11:22:33";
+          while (1)
+          {
+              if (backoffRetryTime < maxRetryTime)
+              {
+                  backoffRetryTime = (int)pow(2, c) - 1;
+              }
+
+              if (cm_hal_GetDHCPInfo(&dhcpinfo) == 0)
+              {
+                  LogInfo("MACAddress = %s\n", dhcpinfo.MACAddress);
+                  rc = strcpy_s(deviceMac, sizeof(deviceMac), dhcpinfo.MACAddress);
+                  if(rc != EOK)
+                  {
+                      ERR_CHK(rc);
+                      LogError("Failed to Copy dhcpinfo.MACAddress to deviceMac\n");
+                  }
+
+                  if((strlen(deviceMac) != 0) && (strcmp(deviceMac, DEFAULT_CM_MAC) != 0))
+                  {
+                      LogInfo("deviceMac is %s\n", deviceMac);
+                      break;
+                  }
+
+                  if (strcmp(deviceMac, DEFAULT_CM_MAC) == 0)
+                  {
+                          LogError("Failed to retrieve correct MAC\n");
+                  }
+                  if (strlen(deviceMac) == 0)
+                  {
+                          LogError("Empty MAC Address\n");
+                  }
+              }
+              LogError("Unable to get MAC Address. Retrying...\n");
+	      LogInfo("New backoffRetryTime value calculated as %d seconds\n", backoffRetryTime);
+              sleep(backoffRetryTime);
+              c++;
+              if (backoffRetryTime >= maxRetryTime)
+              {
+                    LogError("BackoffRetryTime reached max value and Unable to get MACAdress, reseting Start_Parodus\n");
+		    return -1;
+              }
+          }
+	}
 #endif
-         else
-         {
-         	LogError("Unable to get MACAdress\n");
-         }
-         
-         
+
         while(!bootTime)
         {
             if(sysinfo(&s_info))
