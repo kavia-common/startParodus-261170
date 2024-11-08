@@ -1128,7 +1128,7 @@ void getValueFromCfgJson( char *key, char **value, cJSON **out)
 					if(ptr[nlen-1] != ',')
 					{
 						ptr[nlen] = ',';
-                                        	tmpjson = cJSON_Parse( newPtr );
+						tmpjson = cJSON_Parse( newPtr );
 						if(tmpjson)
 						{
 							char *output = cJSON_Print(tmpjson);
@@ -1137,10 +1137,7 @@ void getValueFromCfgJson( char *key, char **value, cJSON **out)
 							{
 								free(output);
 							}
-							if(tmpjson)
-							{
-								cJSON_Delete(tmpjson);
-							}
+							cJSON_Delete(tmpjson);
 						}
 						else
 						{
@@ -1400,8 +1397,12 @@ STATIC int syncXpcParamsOnUpgrade(char *lastRebootReason, char *firmwareVersion)
 
 	paramCount = sizeof(paramList)/sizeof(paramList[0]);
 	getValueFromCfgJson( WEBPA_CFG_FIRMWARE_VER, &cfgJson_firmware, &out);
-		
-	LogInfo(" Returned json content is: %s\n", cJSON_Print(out));
+	char *outtext = cJSON_Print(out);
+	if(outtext)
+	{
+		LogInfo(" Returned json content is: %s\n", outtext);
+		free(outtext);
+	}
 	if(out != NULL)
 	{
 		LogInfo("cfgJson_firmware fetched from webpa_cfg.json is %s\n", cfgJson_firmware);
