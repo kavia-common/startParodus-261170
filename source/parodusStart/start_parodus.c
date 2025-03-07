@@ -87,7 +87,6 @@
 #define SE_DEVICE_CERT_REF             "/tmp/.cfgDynamicSExpki"
 #define DEVICE_CERT_REF                "/tmp/.cfgDynamicxpki"
 #define STATIC_CERT_REF                "/tmp/.cfgStaticxpki"
-#define RDKSSAINIT                     "/lib/rdk/rdkssacertcheck.sh"
 
 #if defined(_COSA_QCA_ARM_)
 #define CONFIG_VENDOR_NAME  "QTI"
@@ -147,7 +146,6 @@ static char *TOKEN_SERVER_URL = "";
 static char *DNS_TEXT_URL = "";
 
 STATIC void getSECertSupport(char *seCert_support);
-static void executeRdkCertScript();
 static int getDeviceConfigFile();
 
 FILE* g_fArmConsoleLog = NULL;
@@ -1784,21 +1782,11 @@ static int getDeviceConfigFile()
 			LogInfo("Using Dynamic xPKI SE Certificate\n");
 			return 1;
 		}
-		else
+		if(stat(DEVICE_CERT, &devFatrib) == 0)
 		{
-			LogInfo("run rdkssacertcheck.sh script for fetch Dynamic xPKI SE Certificate\n");
-			executeRdkCertScript();
+			LogInfo("Using Dynamic xPKI Certificate\n");
+			return 2;
 		}
-	}
-	else if(stat(DEVICE_CERT, &devFatrib) == 0)
-	{
-		LogInfo("Using Dynamic xPKI Certificate\n");
-		return 2;
-	}
-	else
-	{
-		LogInfo("run rdkssacertcheck.sh script for fetch Dynamic xPKI Certificate\n");          
-		executeRdkCertScript();
 	}
 
 	if(((NULL != useSECertValue) && (strncmp(useSECertValue, "true", 4) == 0)) && (stat(SE_DEVICE_CERT, &devFatrib) == 0))
@@ -1826,49 +1814,4 @@ static int getDeviceConfigFile()
 		return rv;
 	}
 	return rv;
-}
-
-static void executeRdkCertScript()
-{
-	int status;
-	pid_t pid;
-	struct stat devFatrib;
-	if( stat("/tmp/DevQATesting", &devFatrib) != 0 ) //Disable rdkssacertcheck.sh script file execution, if file present(Testing purpose)
-	{  
-	if( stat(RDKSSAINIT, &devFatrib) == 0 )
-	{
-		LogInfo("Proceeding with %s \n", RDKSSAINIT);
-		if ((pid = fork()) == -1)
-		{
-			LogError("fork failed\n");
-			return;
-		}
-		if(pid == 0)
-		{
-			pid = getpid();
-			LogInfo("child process execution with pid:%d\n", pid);
-			execl(RDKSSAINIT, "rdkssacertcheck.sh", "nonotify", (char *)0);
-			exit(0);
-		}
-		else
-		{
-			pid_t cpid = waitpid(pid, &status, 0);
-			LogInfo("cpid returned from waitpid %d status %d\n", cpid, status);
-			if (WIFEXITED(status))
-			{
-				LogInfo("child %d terminated with status: %d\n", cpid, WEXITSTATUS(status));
-			}
-			else
-			{
-				LogInfo("child process pid running %d, killing it\n", pid);
-				if( kill(pid, SIGKILL) < 0 )
-				LogError("child process pid running %d, is not  killed successfully\n", pid);
-			}
-		}
-	}
-        }
-	else
-	{
-		LogError("Disabled rdkssacertcheck.sh script execution, So can't procure xPKI Certificate\n");
-	}
 }
