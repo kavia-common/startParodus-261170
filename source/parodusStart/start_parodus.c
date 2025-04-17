@@ -249,7 +249,7 @@ int main(int argc, char *argv[])
 	char tempStr[64] = {'\0'};
 	char *webpaUrl = NULL;
 	cJSON *out = NULL;
-        char command[1024]={'\0'};
+        char command[4096]={'\0'};
         unsigned int bootTime=0;
         struct sysinfo s_info;
         struct timeval currentTime;
